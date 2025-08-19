@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Astrologer – Simple Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="description" content="A simple, self-contained AI Astrologer demo that collects birth details and generates rule-based astrology readings.">
+  <style>
+    .card { @apply bg-white rounded-2xl shadow p-6; }
+    .pill { @apply inline-block rounded-full px-3 py-1 text-xs font-semibold bg-gray-100; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-indigo-50 to-white text-gray-800">
+  <!--
+  README (quick):
+  - Open this file (index.html) in any modern browser. No setup required.
+  - Enter Name, Birth Date, Time, and Place, then click "Get Reading".
+  - Ask a free-text question in the "Ask the Astrologer" box.
+  - Everything runs fully in your browser—no APIs or servers.
+  -->
+  <header class="max-w-4xl mx-auto px-4 pt-10 pb-6">
+    <h1 class="text-3xl md:text-4xl font-bold tracking-tight">🔮 AI Astrologer</h1>
+    <p class="text-gray-600 mt-2">A lightweight, offline demo that generates friendly astrology insights from your birth details.</p>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 pb-16 space-y-8">
+    <section class="card">
+      <h2 class="text-xl font-semibold">Your Birth Details</h2>
+      <p class="text-sm text-gray-500 mt-1">We only use this locally in your browser.</p>
+
+      <form id="birthForm" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+        <div>
+          <label class="block text-sm font-medium">Name</label>
+          <input id="name" type="text" required class="mt-1 w-full rounded-xl border-gray-300 focus:ring-2 focus:ring-indigo-500"/>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Birth Date</label>
+          <input id="dob" type="date" required class="mt-1 w-full rounded-xl border-gray-300 focus:ring-2 focus:ring-indigo-500"/>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Birth Time</label>
+          <input id="tob" type="time" required class="mt-1 w-full rounded-xl border-gray-300 focus:ring-2 focus:ring-indigo-500"/>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Birth Place (City, Country)</label>
+          <input id="place" type="text" required placeholder="e.g., Hyderabad, India" class="mt-1 w-full rounded-xl border-gray-300 focus:ring-2 focus:ring-indigo-500"/>
+        </div>
+        <div class="md:col-span-2 flex items-center gap-3 mt-2">
+          <button id="getReading" class="rounded-2xl px-5 py-2.5 bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition">Get Reading</button>
+          <button id="resetAll" type="button" class="rounded-2xl px-5 py-2.5 bg-gray-100 text-gray-800 font-semibold hover:bg-gray-200 transition">Reset</button>
+          <span id="saveBadge" class="pill hidden">Saved</span>
+        </div>
+      </form>
+    </section>
+
+    <section id="resultsSection" class="card hidden">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-semibold">Your Reading</h2>
+        <div class="flex items-center gap-2">
+          <button id="exportJson" class="pill hover:bg-gray-200">Export JSON</button>
+          <button id="copySummary" class="pill hover:bg-gray-200">Copy Summary</button>
+        </div>
+      </div>
+
+      <div id="summary" class="mt-4 space-y-3"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+        <div class="bg-indigo-50 rounded-2xl p-4">
+          <div class="text-xs text-indigo-700 font-semibold">Sign</div>
+          <div id="signBox" class="text-2xl font-bold"></div>
+          <div id="signDates" class="text-xs text-gray-600"></div>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl p-4">
+          <div class="text-xs text-emerald-700 font-semibold">Life Path</div>
+          <div id="lifePath" class="text-2xl font-bold"></div>
+          <div id="lifePathNote" class="text-xs text-gray-600"></div>
+        </div>
+        <div class="bg-yellow-50 rounded-2xl p-4">
+          <div class="text-xs text-yellow-700 font-semibold">Day Vibe</div>
+          <div id="dayScore" class="text-2xl font-bold"></div>
+          <div id="dayNote" class="text-xs text-gray-600"></div>
+        </div>
+      </div>
+
+      <div class="mt-6">
+        <h3 class="font-semibold">Personality & Guidance</h3>
+        <ul id="insights" class="list-disc pl-5 mt-2 space-y-1"></ul>
+      </div>
+    </section>
+
+    <section id="qaSection" class="card hidden">
+      <h2 class="text-xl font-semibold">Ask the Astrologer</h2>
+      <p class="text-sm text-gray-500 mt-1">One free-text question. I’ll tailor the answer to your sign and numerology.</p>
+      <div class="mt-4 flex gap-3">
+        <input id="userQuestion" type="text" placeholder="e.g., How will my career progress this year?" class="flex-1 rounded-xl border-gray-300 focus:ring-2 focus:ring-indigo-500"/>
+        <button id="askBtn" class="rounded-2xl px-5 py-2.5 bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition">Ask</button>
+      </div>
+      <div id="answerBox" class="mt-4 bg-gray-50 rounded-2xl p-4 text-gray-700"></div>
+    </section>
+
+    <footer class="text-center text-xs text-gray-500">
+      <p>Made for demo purposes. Not medical, legal, or financial advice.</p>
+    </footer>
+  </main>
+
+  <script>
+    // --- Astrology data (Western Sun Signs) ---
+    const SIGNS = [
+      { name: "Aries",      start: "03-21", end: "04-19", traits: ["Bold", "Energetic", "Direct"], tip: "Channel your drive into one focused goal today." },
+      { name: "Taurus",     start: "04-20", end: "05-20", traits: ["Steady", "Grounded", "Patient"], tip: "Invest time in routines that nourish you." },
+      { name: "Gemini",     start: "05-21", end: "06-20", traits: ["Curious", "Expressive", "Adaptable"], tip: "Conversations spark opportunity—reach out." },
+      { name: "Cancer",     start: "06-21", end: "07-22", traits: ["Caring", "Protective", "Intuitive"], tip: "Let intuition guide your next small step." },
+      { name: "Leo",        start: "07-23", end: "08-22", traits: ["Radiant", "Confident", "Generous"], tip: "Lead with warmth; recognition follows." },
+      { name: "Virgo",      start: "08-23", end: "09-22", traits: ["Practical", "Precise", "Helpful"], tip: "Small improvements now pay off later." },
+      { name: "Libra",      start: "09-23", end: "10-22", traits: ["Balanced", "Diplomatic", "Charming"], tip: "Seek harmony—one fair compromise unlocks progress." },
+      { name: "Scorpio",    start: "10-23", end: "11-21", traits: ["Focused", "Deep", "Resourceful"], tip: "Transformative results come from honesty." },
+      { name: "Sagittarius",start: "11-22", end: "12-21", traits: ["Adventurous", "Optimistic", "Frank"], tip: "Say yes to learning; growth follows curiosity." },
+      { name: "Capricorn",  start: "12-22", end: "01-19", traits: ["Ambitious", "Disciplined", "Patient"], tip: "Long-term thinking turns effort into legacy." },
+      { name: "Aquarius",   start: "01-20", end: "02-18", traits: ["Visionary", "Independent", "Humanitarian"], tip: "Share your unique angle; it matters." },
+      { name: "Pisces",     start: "02-19", end: "03-20", traits: ["Empathic", "Imaginative", "Gentle"], tip: "Protect your energy; create a calm pocket." },
+    ];
+
+    const LIFE_PATH_BLURBS = {
+      1: "Leadership, initiative, and independence.",
+      2: "Collaboration, intuition, and harmony.",
+      3: "Creativity, expression, and optimism.",
+      4: "Stability, structure, and diligence.",
+      5: "Change, freedom, and exploration.",
+      6: "Care, responsibility, and service.",
+      7: "Analysis, depth, and spirituality.",
+      8: "Ambition, mastery, and material success.",
+      9: "Compassion, wisdom, and completion.",
+      11: "Inspiration and higher vision (master number).",
+      22: "Grand building and practical mastery (master number).",
+      33: "Compassionate teacher (master number)."
+    };
+
+    function parseMMDD(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      return { y, m, d };
+    }
+
+    function getSign(dateStr) {
+      // dateStr: YYYY-MM-DD
+      const { m, d } = parseMMDD(dateStr);
+      const mmdd = (m * 100) + d;
+      function range(start, end) {
+        const [sm, sd] = start.split("-").map(Number);
+        const [em, ed] = end.split("-").map(Number);
+        const sVal = sm * 100 + sd;
+        const eVal = em * 100 + ed;
+        if (sVal <= eVal) {
+          return mmdd >= sVal && mmdd <= eVal;
+        } else {
+          // wraps year end (e.g., Capricorn)
+          return mmdd >= sVal || mmdd <= eVal;
+        }
+      }
+      for (const s of SIGNS) {
+        if (range(s.start, s.end)) return s;
+      }
+      return SIGNS[0];
+    }
+
+    function lifePathNumber(dateStr) {
+      // Pythagorean (reduce YYYYMMDD), keep 11/22/33
+      const digits = dateStr.replaceAll("-", "").split("").map(Number);
+      const sum = (arr) => arr.reduce((a,b)=>a+b,0);
+      let n = sum(digits);
+      function reduce(x) {
+        if ([11,22,33].includes(x)) return x;
+        while (x > 9) {
+          x = x.toString().split("").map(Number).reduce((a,b)=>a+b,0);
+          if ([11,22,33].includes(x)) return x;
+        }
+        return x;
+      }
+      return reduce(n);
+    }
+
+    // Simple seeded RNG so daily results are consistent for a given person/day
+    function seededRandom(seed) {
+      let h = 2166136261 >>> 0;
+      for (let i=0; i<seed.length; i++) {
+        h ^= seed.charCodeAt(i);
+        h += (h<<1) + (h<<4) + (h<<7) + (h<<8) + (h<<24);
+      }
+      h = h >>> 0;
+      return (h % 1000) / 1000; // 0..0.999
+    }
+
+    function dayOutlook(name, dateStr) {
+      const today = new Date();
+      const dayKey = today.toISOString().slice(0,10);
+      const seed = `${name}|${dateStr}|${dayKey}`;
+      const r = seededRandom(seed);
+      const score = Math.round(40 + r * 60); // 40..100
+      const notes = [
+        "Good time for focused tasks.",
+        "Conversations lead to a lucky break.",
+        "Protect your energy; pace yourself.",
+        "A small risk could pay off.",
+        "Tie up loose ends before starting new things.",
+        "Listen closely—intuition is louder today."
+      ];
+      const note = notes[Math.floor(r * notes.length)];
+      return { score, note, dayKey };
+    }
+
+    function insightsFor(sign, lifePath) {
+      const arr = [];
+      arr.push(`Top traits: ${sign.traits.join(", ")}.`);
+      arr.push(`Guiding tip: ${sign.tip}`);
+      const lp = LIFE_PATH_BLURBS[lifePath];
+      if (lp) arr.push(`Numerology ${lifePath}: ${lp}`);
+      arr.push("Focus areas: self-care • communication • long-term planning.");
+      return arr;
+    }
+
+    function answerQuestion(q, context) {
+      const lc = q.toLowerCase();
+      const buckets = [
+        { key: "career", kws: ["job","career","work","promotion","business","startup"] },
+        { key: "love", kws: ["love","relationship","marriage","partner","crush","dating"] },
+        { key: "health", kws: ["health","stress","sleep","diet","exercise","sick","wellness"] },
+        { key: "money", kws: ["money","finance","wealth","salary","income","debt"] },
+        { key: "study", kws: ["study","exam","college","learning","grades","research"] },
+      ];
+      let topic = "general";
+      for (const b of buckets) {
+        if (b.kws.some(k=>lc.includes(k))) { topic = b.key; break; }
+      }
+      const t = {
+        career: "Your chart hints at steady momentum—align tasks to your natural strengths and seek a mentor for the next leap.",
+        love: "Lead with honesty and warmth. A small gesture can open deeper connection; set gentle boundaries where needed.",
+        health: "Balance activity with recovery. Consistent routines beat intensity today—tiny steps add up.",
+        money: "Ground decisions in long-term goals. Separate needs from wants, and review one recurring expense.",
+        study: "Structure beats cramming—use short sprints and quick summaries to lock in learning.",
+        general: "Follow the path that feels energizing, not just comfortable. One intentional action today shifts the week."
+      };
+      // Weave sign & life path in lightly
+      const signTouch = `As a ${context.sign.name}, lean on your ${context.sign.traits[0].toLowerCase()} side.`;
+      const lpTouch = LIFE_PATH_BLURBS[context.lifePath] ? ` Life Path ${context.lifePath} favors ${LIFE_PATH_BLURBS[context.lifePath].split(",")[0].lowercase ?? "your strengths"}.` : "";
+      return `${t[topic]} ${signTouch}`.trim();
+    }
+
+    function toTitleCase(s){ return s.replace(/\w\S*/g, w => w[0].toUpperCase() + w.slice(1)); }
+
+    // DOM refs
+    const form = document.getElementById("birthForm");
+    const btn = document.getElementById("getReading");
+    const resetBtn = document.getElementById("resetAll");
+    const resultsSection = document.getElementById("resultsSection");
+    const qaSection = document.getElementById("qaSection");
+    const nameEl = document.getElementById("name");
+    const dobEl = document.getElementById("dob");
+    const tobEl = document.getElementById("tob");
+    const placeEl = document.getElementById("place");
+    const signBox = document.getElementById("signBox");
+    const signDates = document.getElementById("signDates");
+    const lifePath = document.getElementById("lifePath");
+    const lifePathNote = document.getElementById("lifePathNote");
+    const dayScore = document.getElementById("dayScore");
+    const dayNote = document.getElementById("dayNote");
+    const insightsEl = document.getElementById("insights");
+    const summaryEl = document.getElementById("summary");
+    const saveBadge = document.getElementById("saveBadge");
+    const exportJson = document.getElementById("exportJson");
+    const copySummary = document.getElementById("copySummary");
+
+    const userQuestion = document.getElementById("userQuestion");
+    const askBtn = document.getElementById("askBtn");
+    const answerBox = document.getElementById("answerBox");
+
+    // Persist last session
+    function saveSession(data){
+      localStorage.setItem("ai_astrologer_session", JSON.stringify(data));
+      saveBadge.classList.remove("hidden");
+      setTimeout(()=>saveBadge.classList.add("hidden"), 1200);
+    }
+    function loadSession(){
+      const raw = localStorage.getItem("ai_astrologer_session");
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch { return null; }
+    }
+
+    // Populate if previous session
+    const prev = loadSession();
+    if (prev?.name) { nameEl.value = prev.name; }
+    if (prev?.dob) { dobEl.value = prev.dob; }
+    if (prev?.tob) { tobEl.value = prev.tob; }
+    if (prev?.place) { placeEl.value = prev.place; }
+    if (prev?.computed) {
+      renderReading(prev.computed);
+    }
+
+    function renderReading(data){
+      const { name, dob, tob, place, sign, lifeNum, day, insights } = data;
+      resultsSection.classList.remove("hidden");
+      qaSection.classList.remove("hidden");
+
+      signBox.textContent = sign.name;
+      signDates.textContent = `${sign.start.replace("-", "/")} – ${sign.end.replace("-", "/")}`;
+      lifePath.textContent = lifeNum;
+      lifePathNote.textContent = LIFE_PATH_BLURBS[lifeNum] || "Personal growth path.";
+      dayScore.textContent = `${day.score}/100`;
+      dayNote.textContent = day.note;
+
+      insightsEl.innerHTML = "";
+      for (const i of insights) {
+        const li = document.createElement("li");
+        li.textContent = i;
+        insightsEl.appendChild(li);
+      }
+      const lines = [
+        `Name: ${name}`,
+        `Born: ${dob} at ${tob} in ${place}`,
+        `Sun Sign: ${sign.name} (${sign.start}–${sign.end})`,
+        `Life Path: ${lifeNum}`,
+        `Day Vibe: ${day.score}/100 – ${day.note}`,
+        `Traits: ${sign.traits.join(", ")}`,
+        `Tip: ${sign.tip}`
+      ];
+      summaryEl.innerHTML = lines.map(l=>`<div>• ${l}</div>`).join("");
+    }
+
+    btn.addEventListener("click", (e)=>{
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      const name = nameEl.value.trim();
+      const dob = dobEl.value;
+      const tob = tobEl.value;
+      const place = placeEl.value.trim();
+      const sign = getSign(dob);
+      const lifeNum = lifePathNumber(dob);
+      const day = dayOutlook(name, dob);
+      const insights = insightsFor(sign, lifeNum);
+
+      const computed = { name, dob, tob, place, sign, lifeNum, day, insights };
+      renderReading(computed);
+      saveSession({ name, dob, tob, place, computed });
+    });
+
+    resetBtn.addEventListener("click", ()=>{
+      form.reset();
+      localStorage.removeItem("ai_astrologer_session");
+      resultsSection.classList.add("hidden");
+      qaSection.classList.add("hidden");
+      answerBox.textContent = "";
+    });
+
+    exportJson.addEventListener("click", ()=>{
+      const raw = localStorage.getItem("ai_astrologer_session") || "{}";
+      const blob = new Blob([raw], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "ai-astrologer-session.json";
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    });
+
+    copySummary.addEventListener("click", async ()=>{
+      const text = summaryEl.innerText || summaryEl.textContent || "";
+      try {
+        await navigator.clipboard.writeText(text);
+        copySummary.textContent = "Copied!";
+        setTimeout(()=>copySummary.textContent = "Copy Summary", 1200);
+      } catch(e) {
+        alert("Copy failed—select and copy manually.");
+      }
+    });
+
+    askBtn.addEventListener("click", ()=>{
+      const q = userQuestion.value.trim();
+      if (!q) { answerBox.textContent = "Please type a question."; return; }
+      const raw = localStorage.getItem("ai_astrologer_session");
+      if (!raw) { answerBox.textContent = "Enter your birth details first."; return; }
+      const { computed } = JSON.parse(raw);
+      const resp = answerQuestion(q, { sign: computed.sign, lifePath: computed.lifeNum });
+      answerBox.textContent = resp;
+    });
+  </script>
+</body>
+</html>
